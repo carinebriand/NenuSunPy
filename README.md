@@ -32,8 +32,8 @@ Required Python Definition Packages:
 	a) sliders.py
 	b) NenuRadio_def.py
 	c) models.py
-	d) T3_VelocotyTool.py
-	e) readind_nancay.py
+	d) T3_VelocityTool.py
+	e) reading_nancay.py
 	f) calibration_NDA.py
 
 ## USAGE AND ACKNOWLEDGMENTS
