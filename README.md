@@ -1,4 +1,4 @@
-# NenuSunPy
+# Solar Radio Processing
 
 
 
