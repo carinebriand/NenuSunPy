@@ -48,21 +48,23 @@ def calib_NDA_V1(mode, year, month, day, thres_calib = 8E9, pplot=False, check=F
     # Define paths based on mode
     if mode == 'NR':
         path_general = '/databf/nda/NewRoutine/soleil/'
-    elif mode == 'MF':
+        path_donnee = f"{year}/{month}/"
+        pattern = f"{path_general}{path_donnee}*{year[2:]}{month}{day}*.fits"
+        filename = glob.glob(pattern)[0]
+    if mode == 'MF':
         path_general = '/databf/nda/Mefisto/soleil/'
-    else:
-        raise ValueError("Invalid mode. Use 'NR' or 'MF'.")
-
-    path_donnee = f"{year}/{month}/"
-
-    # Determine filename based on mode
-    if mode == 'NR':
+        path_donnee = f"{year}/{month}/"
         pattern = f"{path_general}{path_donnee}*{year[2:]}{month}{day}*.fits"
         filename = glob.glob(pattern)[0]
-    elif mode == 'MF':
+    if mode == 'TR': # Transit
+        path_general = '/databf/nda/NewRoutine/transits/'
+        path_donnee = f"{year}/"
         pattern = f"{path_general}{path_donnee}*{year[2:]}{month}{day}*.fits"
+        print(pattern)
         filename = glob.glob(pattern)[0]
 
+  
+ 
     print(f"Analyzing: {filename}")
 
     # Read data based on mode
@@ -70,9 +72,13 @@ def calib_NDA_V1(mode, year, month, day, thres_calib = 8E9, pplot=False, check=F
         lh, rh, nda_time, freq = read_newroutine(path_general, filename, pplot=False)
         resol = (nda_time[100]-nda_time[0])*3600/100 #0.5  # Resolution in seconds
         pos_freq=np.where((freq >=45) & (freq <=70))[0] # Avoid RFI
-    elif mode == 'MF':
+    if mode == 'MF':
         lh, rh, StokesI, StokesVI, nda_time, freq = read_mefisto(path_general, filename, pplot=False)
         resol = (nda_time[100]-nda_time[0])*3600/100 #0.1  # Resolution in seconds
+    if mode == 'TR':
+        lh, rh, nda_time, freq = read_newroutine(path_general, filename, pplot=False)
+        resol = (nda_time[100]-nda_time[0])*3600/100 #0.5  # Resolution in seconds
+        pos_freq=np.where((freq >=45) & (freq <=70))[0] # Avoid RFI
 
     print(f"Mode {mode}")
     print(f"Observing time: {nda_time.min()} / {nda_time.max()}")
@@ -88,7 +94,7 @@ def calib_NDA_V1(mode, year, month, day, thres_calib = 8E9, pplot=False, check=F
     skip_LastMinutes = 5*int(60/resol)
     axe_time = nda_time[:-skip_LastMinutes] # skip the last minutes, containing a longer calibration sequence
     Npt_PerStep = int(calib_duration / resol)
-
+    
     network = 'LH'
 
     # Computes the time profile (averaged over the frequency range selected above)
@@ -110,8 +116,7 @@ def calib_NDA_V1(mode, year, month, day, thres_calib = 8E9, pplot=False, check=F
     
     if len(uu) > 0:
         tmp = uu-np.roll(uu,1)
-        aa = uu[np.where(tmp > 1)[0]]
-        
+        aa = uu[np.where(tmp >= 1)[0]]
         aa=np.append(aa,uu[0])
         aa = np.array(sorted(aa))
         pos_skip = np.where((aa-3*Npt_PerStep) <0)[0]
@@ -123,6 +128,7 @@ def calib_NDA_V1(mode, year, month, day, thres_calib = 8E9, pplot=False, check=F
         # ----
         # Large solar activity may hide the calibration step. Based on the periodicity
         # of the calibration, retain only those multiple of the first calibration
+        
         integers = np.arange(0, 7)
         values = axe_time[aa]-axe_time[aa[0]]
         margin = 0.003
@@ -137,13 +143,13 @@ def calib_NDA_V1(mode, year, month, day, thres_calib = 8E9, pplot=False, check=F
         
         # -----------
         index_calib = aa[retained_index]
-        
+       
         if check:
             plt.figure(figsize=(12,5))
             plt.plot(axe_time,mean_int,marker='.')
             plt.xlabel('Time (Hours)')
             plt.axhline(y=thres_calib, color='r', linestyle='--', label='Y = 23')
-            for idx in aa:#index_calib:
+            for idx in index_calib:
                 plt.axvline(x=axe_time[idx], color='b', linestyle='-.', alpha=0.5)
             plt.ylabel('Intensity (Bits)')
             plt.yscale('linear')
@@ -171,10 +177,10 @@ def calib_NDA_V1(mode, year, month, day, thres_calib = 8E9, pplot=False, check=F
                         lh[index_calib[ind_calib]-3*Npt_PerStep:index_calib[ind_calib]+Npt_PerStep-1,pos_freq],
                         label='LH')
                 ax.axvline(x=axe_time[index_calib[ind_calib]-3*Npt_PerStep], color='b', linestyle='-.', alpha=0.5)
-                ax.axvline(x=axe_time[index_calib[ind_calib]+Npt_PerStep], color='b', linestyle='-.', alpha=0.5)
+                ax.axvline(x=axe_time[index_calib[ind_calib]+Npt_PerStep-1], color='b', linestyle='-.', alpha=0.5)
                 ax.set_xlabel('Time (hours)')
                 ax.set_ylabel('Intensity (Bits)')
-            fig.suptitle('Exemple of calibration sequence (original)')
+            fig.suptitle('Example of calibration sequence (original)')
             
             if N != len(index_calib):
                 axes[-1].axis('off')  # remove any unsued plot
@@ -204,14 +210,14 @@ def calib_NDA_V1(mode, year, month, day, thres_calib = 8E9, pplot=False, check=F
         # Fit calibration coefficients
         for ind_network in range(2):
             uu = np.array([
-            np.mean(int_bits_calib[0, :, ind_network]),
-            np.mean(int_bits_calib[1, :, ind_network]),
-            np.mean(int_bits_calib[2, :, ind_network]),
-            np.mean(int_bits_calib[3, :, ind_network])
+            np.median(int_bits_calib[0, :, ind_network]),
+            np.median(int_bits_calib[1, :, ind_network]),
+            np.median(int_bits_calib[2, :, ind_network]),
+            np.median(int_bits_calib[3, :, ind_network])
             ])
             xx = np.log10(uu)
             coeff_calib[:, ind_network] = np.polyfit(xx, int_db_input, 1)
-
+            print(f"Network {ind_network} / Coeff {coeff_calib} / XX {xx}")
         # Plot calibration coefficients if check is True
         if check:
             plt.figure(figsize=(10, 8))
@@ -220,6 +226,7 @@ def calib_NDA_V1(mode, year, month, day, thres_calib = 8E9, pplot=False, check=F
                 for ind_network in range(2):
                     plt.plot(np.log10(int_bits_calib[ind_calib, :, ind_network]),marker='+')
                     plt.axhline(y=xx[ind_calib])
+                    #plt.axhline(y=coeff_calib[ind_calib,ind_network ])
                 plt.title('SubCalib'+str(ind_calib))   
                 plt.xlabel('Calibration Sequence #')
                 plt.ylabel('BITS')
@@ -264,7 +271,7 @@ def calib_NDA_V1(mode, year, month, day, thres_calib = 8E9, pplot=False, check=F
         if pplot:
             vmin = 1e-2 
             vmax = 10 # 1E5SFU
-            fig, (ax1, ax2,ax3) = plt.subplots(3, 1, figsize=(12, 8))
+            fig, (ax1, ax2,ax3) = plt.subplots(3, 1, figsize=(12, 8),sharex=True,sharey=True)
             im1 = ax1.imshow(np.log(calibrated_l_jy.T/1E4) ,vmin=vmin,vmax=vmax,
                 aspect='auto',extent=[nda_time.min(), nda_time.max(), freq.min(), freq.max()],
                 cmap='viridis')
@@ -605,3 +612,4 @@ def calib_NDA_v2(mode, year, month, day, pplot=False, check=False):
     calibrated_d_jy2 = calibrated_d_jy / avg_freq_d
 
     return calibrated_g_jy2, calibrated_d_jy2, axe_time, freq
+
