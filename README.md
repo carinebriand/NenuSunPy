@@ -44,3 +44,7 @@ The authors acknowledge the Nançay Radio Observatory / Unité Scientifique de N
 
 Please also consult the following Website for more details on acknowledgements:
 https://www.obs-nancay.fr/reseau-decametrique/
+
+## Last updates
+The code relies on nenuPy librairie.
+Feb. 17th, 2026: Upgrade of nenuPy. Run pip install --upgrade https://github.com/AlanLoh/nenupy/tarball/master` to get version version 2.8.11
