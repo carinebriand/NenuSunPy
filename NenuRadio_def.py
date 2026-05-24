@@ -8,6 +8,7 @@ Creation date: December 2025
 Description: Package that manages the main routines of analysis for NenuSunPy
 HISTORY:
     Version 1.0 (12/2025): First release of the package
+    Version 1.1 (02/2026): Inclusion of FileSelector 
 '''
 
 import numpy as np
@@ -18,13 +19,20 @@ from scipy.ndimage import map_coordinates
 from scipy.signal import savgol_filter
 from datetime import datetime
 import netCDF4 as nc
-from netCDF4 import num2date  # Alternative si vous utilisez netCDF4
-import cftime  # Import explicite de cftime
+from netCDF4 import num2date  
+import cftime  
 import numpy as np
 import matplotlib.dates as mdates
 from matplotlib.ticker import MaxNLocator
-import matplotlib.pyplot as plt
+
 from datetime import datetime
+
+import glob
+import ipywidgets as widgets
+from IPython.display import display, clear_output
+from scipy import signal
+
+from ipywidgets import FloatSlider, HBox, interactive,interact, IntSlider
 import os
 import requests
 from requests.exceptions import RequestException
@@ -482,7 +490,7 @@ def smoothing_method_choice(x,y,method_smooth=['SavGol',5,3],flag_check=0): # ty
     return timeProf_filtered
 
 # ------------------------------------------------------------------------------------------
-def spectrum_invfreq(spec, freq_input, ttime,check=False,color_map='Greys'):
+def spectrum_invfreq(spec, freq_input, ttime,check=False,color_map='Greys',red='Yes'):
     ''' 
     PURPOSE: Computes the spectrum in T- 1/F 
         If the density varies in 1/r^2 the T-1/F should display linear variation.
@@ -491,7 +499,7 @@ def spectrum_invfreq(spec, freq_input, ttime,check=False,color_map='Greys'):
         cf. Cairns et al. 2014
 
     INPUTS:
-        SPEC: 2D-array with the Time-Frequency (X,Y) spectrum; Should be enter in 10*log10(I)
+        SPEC: 2D-array with the Time-Frequency (X,Y) spectrum; 
         FREQ_INPUT: The 1D array with the linear frequencies 
     
     OUTPUT:
@@ -500,16 +508,18 @@ def spectrum_invfreq(spec, freq_input, ttime,check=False,color_map='Greys'):
     
     KEYWORD: CHECK: True to display the original T-F & T-1/F spectrum
             COLOR_MAP: the color map for the final display. Default: Grey
+            RED : Set to 'YES' to reduce the resolution for display (only). Otherwise use the full resolution
+                Default: YES (usefull for NenuFAR's data)
 
     HISTORY: Original IDL version by C. Briand
             22/06/2025 - Translated in Python by ChatGpt and check by C.Briand 
 
     Example:
-        spec = np.random.rand(100, 50)  # Spectre simulé (100 points de temps, 50 fréquences)
-        freq_input = np.linspace(1, 100, 50)  # Fréquences simulées
+        spec = np.random.rand(100, 50)  # 
+        freq_input = np.linspace(1, 100, 50)  
         spec_inv_linear, inv_freq_linear = spectrum_invfreq(spec, freq_input, check=True)
     '''
-
+    
     # Computes the 1/f scale
     inv_freq = 1.0 / freq_input
     
@@ -532,7 +542,11 @@ def spectrum_invfreq(spec, freq_input, ttime,check=False,color_map='Greys'):
         
     # Display when check is 1
     if check:
-        spec_ToDisplay = 10*np.log(spec[::20,::20]).astype(np.float32) # lower the resolution for faster display- Affect only the display
+        if red == 'Yes':
+            spec_ToDisplay = 10*np.log(spec[::5,::5]).astype(np.float32) # lower the resolution for faster display- Affect only the display
+        else:
+            spec_ToDisplay = 10*np.log(spec) # Full resolution - Affect only the display
+
         vmax = np.median(spec_ToDisplay)+ 5*np.std(spec_ToDisplay)
         vmin = np.median(spec_ToDisplay)- 5*np.std(spec_ToDisplay)
         if vmin <0:
@@ -552,7 +566,10 @@ def spectrum_invfreq(spec, freq_input, ttime,check=False,color_map='Greys'):
 
         #  1/f spectrum
         ax2 = fig.add_subplot(212)
-        spec_inv_ToDisplay=10*np.log(spec_inv_linear[::20,::20]).astype(np.float32)
+        if red == 'Yes':
+            spec_inv_ToDisplay=10*np.log(spec_inv_linear[::5,::5]).astype(np.float32)
+        else:
+            spec_inv_ToDisplay=10*np.log(spec_inv_linear)
         vmax = np.median(spec_inv_ToDisplay)+ 5*np.std(spec_ToDisplay)
         vmin = np.median(spec_inv_ToDisplay)- 5*np.std(spec_ToDisplay)
         if vmin <0:
@@ -594,11 +611,12 @@ def time_freq_profile(time_decimal,frequency,data,Fmin,Fmax,Tmin,Tmax):
     import numpy as np
    
     pos_F = np.where((frequency >= Fmin) & (frequency <= Fmax))[0]
+    #print(f"Fmin {Fmin} / Fmax {Fmax} / pos_F {frequency[pos_F]}")
     Tmin_dec = int(Tmin[:2])+int(Tmin[3:5])/60+int(Tmin[6:8])/3600
     Tmax_dec = int(Tmax[:2])+int(Tmax[3:5])/60+int(Tmax[6:8])/3600
     
     pos_T = np.where((time_decimal >= Tmin_dec) & (time_decimal<= Tmax_dec))[0]
-    
+    #print(f"Tmin {Tmin} / Tmax {Tmax} / pos_T {time_decimal[pos_T]}")
     time_prof =  np.nanmean(np.squeeze(data[:,pos_F]),axis=1)
     freq_prof  = np.nanmean(np.squeeze(data[pos_T,:]),axis=0) 
 
@@ -641,7 +659,7 @@ def read_altaz_v2(path):
 
     return np.array(azim), np.array(elev), np.array(the_time_azi), the_date
 # -----------------------------------------------------------------------------
-def read_goes(the_date,resol='flx1s',check=0,make_plot=0):
+def read_goes(the_date,resol='flx1s',check=0,make_plot=0,goes_number='18',):
     '''
     PURPOSE: Reads the GOES XRS data.
         Checks if the file exists in a given directory. If not, downloads the file from GOES servers.
@@ -659,6 +677,7 @@ def read_goes(the_date,resol='flx1s',check=0,make_plot=0):
         xrsb_flux contains the soft X-Ray data
     
     KEYWORDS:
+    - goes_number: the number of the GOES satellite (18 by default)
     - CHECK: to print some information
     - make_plot: to display the soft and hard X-ray
 
@@ -670,7 +689,7 @@ def read_goes(the_date,resol='flx1s',check=0,make_plot=0):
     num_vars = 2
     
     dir0 = os.path.expanduser("~/GOES/")
-    file0 = "sci_xrsf-l2-"+resol+"_g18_d"+the_date+"_v2-2-0.nc"	
+    file0 = "sci_xrsf-l2-"+resol+"_g"+goes_number+"_d"+the_date+"_v2-2-1.nc"	
     
     flag_error=1 # no error
     try:
@@ -683,7 +702,7 @@ def read_goes(the_date,resol='flx1s',check=0,make_plot=0):
             print(f"File {file0} doesn't exist locally. Downloading...")
 
             # URL Construction
-            url_path = f"https://data.ngdc.noaa.gov/platforms/solar-space-observing-satellites/goes/goes18/l2/data/xrsf-l2-flx1s_science/{the_date[0:4]}/{the_date[4:6]}/"
+            url_path = f"https://data.ngdc.noaa.gov/platforms/solar-space-observing-satellites/goes/goes{goes_number}/l2/data/xrsf-l2-flx1s_science/{the_date[0:4]}/{the_date[4:6]}/"
             url = url_path + file0
 
             # File download
@@ -753,3 +772,290 @@ def read_goes(the_date,resol='flx1s',check=0,make_plot=0):
 
 
     return datetime0,ff,flag_error
+#-----------------------------------------------------------------------
+def clear_button_handlers(button):
+    button._click_handlers.callbacks.clear()
+
+class FileSelector:
+    ''' 
+    02/2026: Use to select the file to analyse
+    '''
+    def __init__(self):
+        #print("FileSelector instance created")
+
+        self.selected_file_path = None
+        self.result = {}
+
+        self.options_year = [(str(y), str(y)) for y in range(2023, 2026)]
+        self.options_month = [
+            ('January', '01'), ('February', '02'), ('March', '03'),
+            ('April', '04'), ('May', '05'), ('June', '06'),
+            ('July', '07'), ('August', '08'), ('September', '09'),
+            ('October', '10'), ('November', '11'), ('December', '12')
+        ]
+
+        self.dropdown_year = widgets.Dropdown(
+            options=self.options_year,
+            value='2025',
+            description='Choose a year:',
+            style={'description_width': '150px'},
+            layout=widgets.Layout(width='250px')
+        )
+
+        self.dropdown_month = widgets.Dropdown(
+            options=self.options_month,
+            value='09',
+            description='Choose a month:',
+            style={'description_width': '150px'},
+            layout=widgets.Layout(width='250px')
+        )
+
+        self.button_validate = widgets.Button(
+            description='Validate',
+            button_style='success',
+            icon='check'
+        )
+
+        # Deux zones d'affichage distinctes
+        self.output_validation = widgets.Output()
+        self.output_selection = widgets.Output()
+
+        self.dropdown_files = widgets.Dropdown(
+            options=[],
+            description='Select file:',
+            style={'description_width': '150px'},
+            layout=widgets.Layout(width='600px'),
+            disabled=True
+        )
+
+        # Nettoyer les anciens handlers avant d'en attacher un nouveau
+        clear_button_handlers(self.button_validate)
+        self.button_validate.on_click(self.on_validate_clicked)
+
+        # Même chose pour l'observateur sur dropdown_files
+        # On enlève l'observateur s'il existe (en pratique, on s'assure que c'est attaché une seule fois)
+        if hasattr(self, '_file_observer'):
+            self.dropdown_files.unobserve(self._file_observer)
+        self._file_observer = self.on_file_selected
+        self.dropdown_files.observe(self._file_observer)
+
+    def on_validate_clicked(self, b):
+        self.button_validate.disabled = True
+        with self.output_validation:
+            clear_output(wait=True)
+            year = self.dropdown_year.value
+            month = self.dropdown_month.value
+            self.result['year'] = year
+            self.result['month'] = month
+            print(f"Selection validated: Year={year}, Month={month}")
+
+            path = f'/databf/nenufar-tf/LT11/{year}/{month}/'
+            file_list = glob.glob(path + '*SUN*')
+
+            if len(file_list) == 0:
+                print("No observation for this month. Please select another period.")
+                self.dropdown_files.options = []
+                self.dropdown_files.disabled = True
+            else:
+                self.dropdown_files.options = [(f.split('/')[-1], f) for f in file_list]
+                self.dropdown_files.disabled = False
+                print(f"{len(file_list)} file(s) found. Please select one above.")
+        self.button_validate.disabled = False
+
+    def on_file_selected(self, change):
+        if change['type'] == 'change' and change['name'] == 'value':
+            self.selected_file_path = change['new']
+            if self.selected_file_path:
+                with self.output_selection:
+                    clear_output(wait=True)
+                    print(f"Selected file:\n{self.selected_file_path}")
+
+    def display(self):
+        self.output_validation.clear_output(wait=True)
+        self.output_selection.clear_output(wait=True)
+        display(widgets.VBox([
+            widgets.HBox([self.dropdown_year, self.dropdown_month, self.button_validate]),
+            self.dropdown_files,
+            self.output_validation,
+            self.output_selection
+        ]))
+# ---------------------------------------------------------------------------
+def select_quiet_period(num_stokes, data_HR,
+                        scale_factor,
+                        time_decimal, ylim_min, ylim_max,
+                        ttime_HR,
+                        t_start, t_end,
+                        f_start, f_end):
+    """
+    Displays a figure with a spectrogram and 4 sliders to select a time-frequency quiet period.
+
+    Args:
+        num_stokes (int): 0 for I, 1-3 for Q, U, V
+        data_HR (np.ndarray): high resolution data, shape (4, ...)
+        scale_factor (float): factor for vmax/vmin calculation
+        time_decimal (np.ndarray): decimal time vector for x-axis
+        ylim_min, ylim_max (float): frequency limits for y-axis
+        ttime_HR (np.ndarray): UT time vector for secondary axis
+        t_start, t_end (float): min/max time limits for sliders
+        f_start, f_end (float): min/max frequency limits for sliders
+
+    Returns:
+        tuple: (x_min_slider, x_max_slider, y_min_slider, y_max_slider)
+    """
+
+    # Select the Stokes parameter
+    if num_stokes == 0:
+        the_stokes = np.squeeze(data_HR[num_stokes, ::20, ::20])
+    elif 1 <= num_stokes <= 3:
+        the_stokes = np.squeeze(np.abs(data_HR[num_stokes, ::20, ::20]))
+    else:
+        raise ValueError('num_stokes must be between 0 and 3 inclusive')
+
+    plt.close('all')
+    fig, ax1 = plt.subplots(figsize=(10, 5))
+
+    vmax = (1 - scale_factor) * np.nanmax(10 * np.log10(the_stokes.T))
+    vmin = (1 + scale_factor) * np.nanmin(10 * np.log10(the_stokes.T))
+
+    im = ax1.imshow(
+        10 * np.log10(the_stokes.T),
+        origin='lower',
+        aspect='auto',
+        vmax=vmax,
+        vmin=vmin,
+        cmap="Blues",
+        interpolation='none',
+        extent=[np.min(time_decimal), np.max(time_decimal), ylim_min, ylim_max]
+    )
+
+    ax1.set_ylabel("Frequency (MHz)")
+    ax1.set_xlabel("Time (decimal)")
+    ax1.set_title("Limits")
+    fig.colorbar(im, ax=ax1)
+
+    ax2 = ax1.twiny()
+    ax2.set_xlim(np.min(ttime_HR), np.max(ttime_HR))
+    ax2.set_xlabel('Time (UT)')
+
+    lines = []
+
+    def update_plot(x_min, x_max, y_min, y_max):
+        # Remove previous limit lines
+        for line in lines:
+            line.remove()
+        lines.clear()
+        # Draw vertical and horizontal limit lines
+        line_x_min = ax1.axvline(x=x_min, color='r', linestyle='--', linewidth=2)
+        line_x_max = ax1.axvline(x=x_max, color='r', linestyle='-.', linewidth=2)
+        line_y_min = ax1.axhline(y=y_min, color='b', linestyle='--', linewidth=2)
+        line_y_max = ax1.axhline(y=y_max, color='b', linestyle='-.', linewidth=2)
+        lines.extend([line_x_min, line_x_max, line_y_min, line_y_max])
+
+        # Update title with current limits
+        ax1.set_title(f"Limits: X=[{x_min:.3f}, {x_max:.3f}], Y=[{y_min:.3f}, {y_max:.3f}]", fontsize=9)
+        fig.canvas.draw_idle()
+        fig.canvas.header_visible = False  
+
+    # Create sliders for min/max time and frequency
+    x_min_slider = FloatSlider(min=t_start, max=t_end, step=0.0001,
+                              value=(t_start + t_end) / 2 - (t_end - t_start) / 10,
+                              description="Min Time", readout_format='.5f')
+    x_max_slider = FloatSlider(min=t_start, max=t_end, step=0.0001,
+                              value=(t_start + t_end) / 2 + (t_end - t_start) / 10,
+                              description="Max Time", readout_format='.5f')
+    y_min_slider = FloatSlider(min=f_start, max=f_end, step=0.1,
+                              value=(f_start + f_end) / 2 - (f_end - f_start) / 10,
+                              description="Min Freq")
+    y_max_slider = FloatSlider(min=f_start, max=f_end, step=0.1,
+                              value=(f_start + f_end) / 2 + (f_end - f_start) / 10,
+                              description="Max Freq")
+
+    sliders = HBox([x_min_slider, x_max_slider, y_min_slider, y_max_slider])
+    display(sliders)
+
+    interactive_plot = interactive(
+        update_plot,
+        x_min=x_min_slider,
+        x_max=x_max_slider,
+        y_min=y_min_slider,
+        y_max=y_max_slider
+    )
+
+    return x_min_slider, x_max_slider, y_min_slider, y_max_slider
+# --------------------------------------------------------------------------
+def process_background_subtraction(freq_prof, freq_HR, the_stokes, data_HR, num_stokes,
+                                  time_decimal, Fmin_profile, Fmax_profile, Tmin, Tmax):
+    """
+    Interactive function to:
+    - Determine the background using the LULU method,
+    - Smooth the background with a Savitzky-Golay filter, to remove outliers
+    - Subtract the background from the Stokes data.
+    
+    Parameters:
+    - freq_prof, freq_HR: frequency profiles
+    - the_stokes, data_HR: Stokes data
+    - num_stokes: index of the Stokes parameter to process
+    - time_decimal, Fmin_profile, Fmax_profile, Tmin, Tmax: temporal and frequency parameters for the profile
+    
+    Returns:
+    - BCG_final: smoothed background that will be subtracted from the data
+    - the_stokes_withoutBG: Stokes data without background
+    - new_time_prof, new_freq_prof: time-frequency profiles after background subtraction
+    """
+
+    BCG = None
+    BCG_final = None
+
+    def on_slider_change_LULU(slider_lulu):
+        nonlocal BCG
+        BCG = LULU(10*np.log10(freq_prof), slider_lulu, check=True)
+        #update_filter(200)  # Valeur initiale du lissage
+
+    def update_filter(smooth_val):
+        nonlocal BCG_final
+        if BCG is None:
+            print("Please select the size of the structure")
+            return
+        BCG_lulu = np.array(BCG)[0,:]
+        BCG_final = signal.savgol_filter(BCG_lulu, smooth_val, 3, mode='mirror')
+
+        # Plot des résultats
+        plt.figure(figsize=(12, 6))
+        plt.plot(freq_HR, BCG_lulu, '.', label='LULU Results')
+        plt.plot(freq_HR, BCG_final, label='Selected Background')
+        plt.xlabel('Frequency [kHz]')
+        plt.ylabel('Log (AU)')
+        plt.legend()
+        plt.show()
+
+    # Interlaced interactive Widgets 
+    def on_filter_slider_change(smooth_val):
+        update_filter(smooth_val)
+
+    # First LULU slider
+    interact(on_slider_change_LULU, slider_lulu=IntSlider(min=5, max=50, step=1, value=30, description='LengthX'))
+
+    # Second slider for the smoothing
+    interact(on_filter_slider_change, smooth_val=IntSlider(min=50, max=400, step=5, value=200, description='Smoothing value'))
+ 
+    # Once BCG_final is defined, removes it from the data
+    the_stokes_withoutBG = np.zeros((the_stokes.shape[0], the_stokes.shape[1]))
+
+    if BCG_final is not None:
+        num = int(BCG_final.shape[0])
+        if (num % 2) == 0:
+            ref_for_int = int(BCG_final.shape[0]/2)
+        else:
+            ref_for_int = int((BCG_final.shape[0]+1)/2)
+
+        tmp = np.squeeze(data_HR[num_stokes,:,:])
+        for j in range(tmp.shape[0]):
+            the_stokes_withoutBG[j,:] = tmp[j,:] / 10**(BCG_final/10)  # en bits
+
+        new_time_prof, new_freq_prof = time_freq_profile(time_decimal, freq_HR, abs(the_stokes_withoutBG),
+                                                             Fmin_profile, Fmax_profile, Tmin, Tmax)
+
+        return BCG_final, the_stokes_withoutBG, new_time_prof, new_freq_prof
+    else:
+        print("BCG_final not define. Please use the sliders.")
+        return None, None, None, None
