@@ -8,6 +8,7 @@ Creation date: December 2025
 Description: Package that manages the button style (CSS instructions) and some widgets, for NenuSunPy
 HISTORY:
     Version 1.0 (12/2025): First release of the package
+    Version 1.1 (02/2026): Inclusion of the class RebinSliders
 '''
 import astropy.units as u
 from astropy.time import Time
@@ -31,7 +32,7 @@ def Css_ButtonLayout():
 # ----------------------------------------------------------
 def on_lims_change(event_ax):
     global updating
-
+    
     # To avoid infinite recusion
     if updating:
         return
@@ -43,7 +44,9 @@ def on_lims_change(event_ax):
     xlim = event_ax.get_xlim()
     ylim = event_ax.get_ylim()
     # Update the other axis
+
     if event_ax == ax1:
+        
         ax3.set_xlim(xlim)
         ax3.set_ylim(ylim)
     else:
@@ -64,6 +67,7 @@ def year_month_selector():
         ('2023', '2023'),
         ('2024', '2024'),
         ('2025', '2025')
+        ('2026', '2026')
     ]
     options2 = [
         ('January', '01'),
@@ -92,6 +96,85 @@ def year_month_selector():
     dropdown2 = widgets.Dropdown(
         options=options2,
         value='09',
+        description='Choose a month:',
+        disabled=False,
+        style={'description_width': '150px'},
+        layout=widgets.Layout(margin='0 10px 0 0')
+    )
+
+    button = widgets.Button(
+        description='Validate',
+        disabled=False,
+        button_style='',
+        tooltip='Click to validate your choice',
+        icon='check'
+    )
+
+    output = widgets.Output()
+
+    def on_button_click(b):
+        global result
+        result['year'] = dropdown1.value
+        result['month'] = dropdown2.value
+        with output:
+            output.clear_output()
+            #print(f"Validation : Year = {result['year']}, Month = {result['month']}")
+
+    button.on_click(on_button_click)
+
+    display(widgets.VBox([
+        widgets.HBox([dropdown1, dropdown2, button]),
+        output
+    ]))
+# ---------------------------------------------------------------------------------
+result = {}
+def NDA_year_month_selector():
+    global result
+
+    options1 = [
+        ('2013', '2013'),
+        ('2014', '2014'),
+        ('2015', '2015'),
+        ('2016', '2016'),
+        ('2017', '2017'),
+        ('2018', '2018'),
+        ('2019', '2019'),
+        ('2020', '2020'),
+        ('2021', '2021'),
+         ('2022', '2022'),     
+        ('2023', '2023'),
+        ('2024', '2024'),
+        ('2025', '2025'),
+        ('2026', '2026'),
+        ('2027', '2027')
+    ]
+    options2 = [
+        ('January', '01'),
+        ('February', '02'),
+        ('March', '03'),
+        ('April', '04'),
+        ('May', '05'),
+        ('June', '06'),
+        ('July', '07'),
+        ('August', '08'),
+        ('September', '09'),
+        ('October', '10'),
+        ('November', '11'),
+        ('December', '12')
+    ]
+
+    dropdown1 = widgets.Dropdown(
+        options=options1,
+        value='2026',
+        description='Choose a year:',
+        disabled=False,
+        style={'description_width': '150px'},
+        layout=widgets.Layout(margin='0 10px 0 0')
+    )
+
+    dropdown2 = widgets.Dropdown(
+        options=options2,
+        value='02',
         description='Choose a month:',
         disabled=False,
         style={'description_width': '150px'},
@@ -252,7 +335,48 @@ def restore_DILL(fname='workspace_save2.dill'):
     with open(fname, "rb") as f:
         restore_objet = dill.load(f)
     return restore_objet 
-#------------------------------------------------------------------------------------
+#-----------------------------------------------------------------------
 def on_button_model(b):
     with out:
         print(f"Selected density model: {dm_model.value}")
+# ---------------------------------------------------------------------
+
+class RebinSliders:
+    def __init__(self, sli):
+        """
+        sli : un objet qui doit avoir les méthodes on_sliderTimeRebin_change et on_sliderFreqRebin_change
+        """
+        self.value_sliderTimeRebin = [1]  
+        self.value_sliderFreqRebin = [1]
+
+        self.sliderTimeRebin = widgets.IntSlider(
+            value=1, min=1, max=10, step=1,
+            continuous_update=True,
+            readout=True,
+            readout_format='d',
+            description='Time rebining factor:',
+            layout=Layout(width='500px'),
+            style={'description_width': '200px'}
+        )
+
+        self.sliderFreqRebin = widgets.IntSlider(
+            value=1, min=1, max=10, step=1,
+            continuous_update=True,
+            readout=True,
+            readout_format='d',
+            description='Frequency rebining factor:',
+            layout=Layout(width='500px'),
+            style={'description_width': '200px'}
+        )
+
+        # Link the callbacks
+        self.sliderTimeRebin.observe(lambda change: sli.on_sliderTimeRebin_change(change, self.value_sliderTimeRebin), names='value')
+        self.sliderFreqRebin.observe(lambda change: sli.on_sliderFreqRebin_change(change, self.value_sliderFreqRebin), names='value')
+
+    def display(self):
+        """Sliders display"""
+        display(HBox([self.sliderTimeRebin, self.sliderFreqRebin]))
+
+    def get_values(self):
+        """Return values as tuple (timeRebin, freqRebin)"""
+        return self.value_sliderTimeRebin[0], self.value_sliderFreqRebin[0]
