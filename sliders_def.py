@@ -66,8 +66,9 @@ def year_month_selector():
     options1 = [
         ('2023', '2023'),
         ('2024', '2024'),
-        ('2025', '2025')
-        ('2026', '2026')
+        ('2025', '2025'),
+        ('2026', '2026'),
+        ('2027', '2027')
     ]
     options2 = [
         ('January', '01'),
@@ -328,7 +329,7 @@ def restore_DILL(fname='workspace_save2.dill'):
 # USAGE from the main code:
 #   variables = restore_DILL(fname='workspace_save2.dill')
 #   locals().update(variables) 
-#   The line below lists the restored variables
+#   The following line lists the restored variables
 #   print("Available variables:", list(variables.keys())) 
 
 # Load the file
