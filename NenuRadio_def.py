@@ -9,6 +9,8 @@ Description: Package that manages the main routines of analysis for NenuSunPy
 HISTORY:
     Version 1.0 (12/2025): First release of the package
     Version 1.1 (02/2026): Inclusion of FileSelector 
+    Version 1.11 (06/2026): Inclusion of the definition 'optimal_grid'
+                            Erlang_fit and GeneralizedGamma_fit functions
 '''
 
 import numpy as np
@@ -17,15 +19,18 @@ from scipy.interpolate import make_smoothing_spline
 from scipy.interpolate import interp1d
 from scipy.ndimage import map_coordinates
 from scipy.signal import savgol_filter
+from scipy.special import gamma
 from datetime import datetime
-import netCDF4 as nc
-from netCDF4 import num2date  
-import cftime  
+
 import numpy as np
 import matplotlib.dates as mdates
 from matplotlib.ticker import MaxNLocator
+import math
 
 from datetime import datetime
+import cftime  
+import netCDF4 as nc
+from netCDF4 import num2date
 
 import glob
 import ipywidgets as widgets
@@ -65,8 +70,8 @@ def bigaussian_for_fit(Xin, *A):
     HISTORY; Original IDL version By C. Briand
              23/06/2025: Translated in Python by mistral.ai
     """
-    Bx = np.exp(-(Xin - A[1])**2 / (A[2]**2)) * heaviside(Xin, A[1], reverse=True)
-    Cx = np.exp(-(Xin - A[1])**2 / (A[3]**2)) * heaviside(Xin, A[1])
+    Bx = np.exp(-(Xin - A[1])**2 / (2*A[2]**2)) * heaviside(Xin, A[1], reverse=True)
+    Cx = np.exp(-(Xin - A[1])**2 / (2*A[3]**2)) * heaviside(Xin, A[1])
     F = A[0] * (Bx + Cx) + A[4]
     return F
 
@@ -95,10 +100,73 @@ def bi_exponential_for_fit(Xin, *A):
     """
     Xin = np.array(Xin)
     heaviside = np.heaviside(Xin - A[0], 0)  # 
-    exponent = -A[1] / (Xin - A[0] + 1e-12) - (Xin - A[1]) / A[2]  # Add epsilon to avoid divide-by-zero
+    exponent = -A[1] / (Xin - A[0] + 1e-12) - (Xin - A[0]) / A[2]  # Add epsilon to avoid divide-by-zero
     F = (A[3] * np.exp(exponent) + A[4]) * heaviside
     return F
+import numpy as np
+from scipy.special import gamma
+from scipy.optimize import curve_fit
 
+# --------------------------------------------------------------------------
+def Erlang_fit(Xin, k, lambda_param,  C):
+    """
+    Erlang Function: f(x; k, lambda) = lambda**k * x**(k-1) * exp(-lambda* x) / gamma(k) * C
+
+    Parameters :
+        Xin : array-like (Typically Time)
+        k : Form parameter (INTEGER)
+        lambda_param : rate parameter (float).
+        C : float - Scaling Factor
+    """
+    Xin = np.array(Xin)
+    
+    F = C * lambda_param**k * Xin**(k - 1) * np.exp(-lambda_param * Xin) / gamma(k)
+    
+    return F
+
+# --------------------------------------------------------------------------
+def GeneralizedGamma_fit(Xin, k, theta, C):
+    """
+    Generalizeed Erlang Function. COnversely to the Erlang function, the generalized Gamma function
+    accepts non-integer for the k factor
+        f(x; k, lambda) = lambda**k * x**(k-1) * exp(-lambda* x) / (theta**k gamma(k)) * C
+
+    Parameters :
+        Xin : array-like (e.g. time scale)
+        k : float (equivalent to the form parameter of the Erlang funciont)
+        theta : float (scale factor)
+        C : float
+    """
+    Xin = np.array(Xin) 
+    F = C * Xin ** (k - 1) * np.exp(-Xin / theta) / (theta**k * gamma(k))
+    return F
+
+# --------------------------------------------------------------------------
+def gamma_for_fit(Xin, *A):
+    """
+    Gamma function - It highlights the skewness of a distribution
+
+    f(x,A[0],A[1]) = A[1]^A[0] x^(A[0]-1) exp(-A[1]*X)/Gamma(A[0])
+    Parameters:
+        Xin : array-like Independent variable (e.g., time).
+        
+        A[0]: = k: Form Factor
+        A[1]: = beta: Scale parameter
+        A[2]: Time of the Max
+        A[3]: Scaling for the plot 
+            
+    Returns:
+        F : Tupple - Computed model values.
+
+    HISTORY: May 2026 - C. Briand 
+    """
+    Xin = np.array(Xin)
+    k, beta, t0, C = A  
+
+    # Calcul de la fonction Gamma avec décalage temporel
+    F = C * beta**(-k) * (Xin - t0) **(k - 1) * np.exp(-(Xin - t0) * beta) /  gamma(k)
+
+    return F
 #-------------------------------------------------------------------------
 def datetime_to_decimal_hours(datetimes,npt):
     '''
@@ -389,7 +457,7 @@ def fpower_for_fit(Xin, A, compute_derivatives=False):
 def gaussian_for_fit(Xin, *A, compute_derivatives=False):
     """
     Fitting method using a single normalized Gaussian.
-    Bx = np.exp(-(Xin - A[1])**2 / (A[2]**2))
+    Bx = np.exp(-(Xin - A[1])**2 / (2*A[2]**2))
     F = A[0] * Bx + A[3]
 
     Parameters:
@@ -422,14 +490,15 @@ def gaussian_for_fit(Xin, *A, compute_derivatives=False):
         print("F:", F)
         print("Partial derivatives:", pder)
     """
-    Bx = np.exp(-(Xin - A[1])**2 / (A[2]**2))
+    Bx = np.exp(-(Xin - A[1])**2 / (2*A[2]**2))
     F = A[0] * Bx + A[3]
 
     if compute_derivatives and len(A) >= 4:
         pder = [
             Bx,
-            A[0] * (Xin - A[1]) / A[2]**2 * Bx,
-            A[0] * (Xin - A[1])**2 / A[2]**3 * Bx
+            -A[0] * (Xin - A[1]) / (A[2]**2) * Bx,
+            A[0] * (Xin - A[1])**2 / (A[2]**3) * Bx,
+            0
         ]
         return F, pder
     else:
@@ -552,7 +621,7 @@ def spectrum_invfreq(spec, freq_input, ttime,check=False,color_map='Greys',red='
         if vmin <0:
             vmin = .1*vmax
        
-        fig = plt.figure(figsize=(12,6))
+        fig = plt.figure(figsize=(10,6))
         ax1 = fig.add_subplot(211)
         # Original spectrum
         
@@ -570,8 +639,8 @@ def spectrum_invfreq(spec, freq_input, ttime,check=False,color_map='Greys',red='
             spec_inv_ToDisplay=10*np.log(spec_inv_linear[::5,::5]).astype(np.float32)
         else:
             spec_inv_ToDisplay=10*np.log(spec_inv_linear)
-        vmax = np.median(spec_inv_ToDisplay)+ 5*np.std(spec_ToDisplay)
-        vmin = np.median(spec_inv_ToDisplay)- 5*np.std(spec_ToDisplay)
+        #vmax = np.median(spec_inv_ToDisplay)+ 10*np.std(spec_ToDisplay)
+        #vmin = np.median(spec_inv_ToDisplay)- 10*np.std(spec_ToDisplay)
         if vmin <0:
             vmin = .1*vmax
 
@@ -786,7 +855,7 @@ class FileSelector:
         self.selected_file_path = None
         self.result = {}
 
-        self.options_year = [(str(y), str(y)) for y in range(2023, 2026)]
+        self.options_year = [(str(y), str(y)) for y in range(2023, 2027)]
         self.options_month = [
             ('January', '01'), ('February', '02'), ('March', '03'),
             ('April', '04'), ('May', '05'), ('June', '06'),
@@ -1007,8 +1076,11 @@ def process_background_subtraction(freq_prof, freq_HR, the_stokes, data_HR, num_
     BCG_final = None
 
     def on_slider_change_LULU(slider_lulu):
-        nonlocal BCG
-        BCG = LULU(10*np.log10(freq_prof), slider_lulu, check=True)
+        nonlocal BCG,num_stokes
+        if num_stokes ==0:
+            BCG = LULU(10*np.log10(freq_prof), slider_lulu, check=True)
+        else:
+            BCG = LULU(freq_prof, slider_lulu, check=True)
         #update_filter(200)  # Valeur initiale du lissage
 
     def update_filter(smooth_val):
@@ -1033,7 +1105,7 @@ def process_background_subtraction(freq_prof, freq_HR, the_stokes, data_HR, num_
         update_filter(smooth_val)
 
     # First LULU slider
-    interact(on_slider_change_LULU, slider_lulu=IntSlider(min=5, max=50, step=1, value=30, description='LengthX'))
+    interact(on_slider_change_LULU, slider_lulu=IntSlider(min=5, max=60, step=1, value=30, description='LengthX'))
 
     # Second slider for the smoothing
     interact(on_filter_slider_change, smooth_val=IntSlider(min=50, max=400, step=5, value=200, description='Smoothing value'))
@@ -1050,7 +1122,10 @@ def process_background_subtraction(freq_prof, freq_HR, the_stokes, data_HR, num_
 
         tmp = np.squeeze(data_HR[num_stokes,:,:])
         for j in range(tmp.shape[0]):
-            the_stokes_withoutBG[j,:] = tmp[j,:] / 10**(BCG_final/10)  # en bits
+            if num_stokes ==0:
+                the_stokes_withoutBG[j,:] = tmp[j,:] / 10**(BCG_final/10)  
+            else:
+                the_stokes_withoutBG[j,:] = tmp[j,:] / BCG_final 
 
         new_time_prof, new_freq_prof = time_freq_profile(time_decimal, freq_HR, abs(the_stokes_withoutBG),
                                                              Fmin_profile, Fmax_profile, Tmin, Tmax)
@@ -1059,3 +1134,12 @@ def process_background_subtraction(freq_prof, freq_HR, the_stokes, data_HR, num_
     else:
         print("BCG_final not define. Please use the sliders.")
         return None, None, None, None
+# --------------------------------------------------------------------------
+def optimal_grid(N):
+    '''
+      Defines the optimal number of rows and columns for multi-plots from
+      the array N
+      '''
+    cols = math.ceil(math.sqrt(N))
+    rows = math.ceil(N / cols)
+    return rows, cols
