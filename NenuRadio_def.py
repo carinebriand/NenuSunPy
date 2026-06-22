@@ -615,11 +615,12 @@ def spectrum_invfreq(spec, freq_input, ttime,check=False,color_map='Greys',red='
             spec_ToDisplay = 10*np.log(spec[::5,::5]).astype(np.float32) # lower the resolution for faster display- Affect only the display
         else:
             spec_ToDisplay = 10*np.log(spec) # Full resolution - Affect only the display
-
-        vmax = np.median(spec_ToDisplay)+ 5*np.std(spec_ToDisplay)
-        vmin = np.median(spec_ToDisplay)- 5*np.std(spec_ToDisplay)
+        
+        vmax = np.nanmedian(abs(spec_ToDisplay))+ 5*np.nanstd(spec_ToDisplay)
+        vmin = np.nanmedian(spec_ToDisplay)- 5*np.nanstd(spec_ToDisplay)
+        print(vmin,vmax)
         if vmin <0:
-            vmin = .1*vmax
+            vmin = 0
        
         fig = plt.figure(figsize=(10,6))
         ax1 = fig.add_subplot(211)
@@ -639,11 +640,8 @@ def spectrum_invfreq(spec, freq_input, ttime,check=False,color_map='Greys',red='
             spec_inv_ToDisplay=10*np.log(spec_inv_linear[::5,::5]).astype(np.float32)
         else:
             spec_inv_ToDisplay=10*np.log(spec_inv_linear)
-        #vmax = np.median(spec_inv_ToDisplay)+ 10*np.std(spec_ToDisplay)
-        #vmin = np.median(spec_inv_ToDisplay)- 10*np.std(spec_ToDisplay)
-        if vmin <0:
-            vmin = .1*vmax
-
+       
+        
         spec2 = ax2.imshow(spec_inv_ToDisplay.T, aspect='auto', origin='upper', cmap=color_map,vmin = vmin,vmax=vmax,extent=[np.min(ttime),np.max(ttime),np.max(inv_freq_linear), np.min(inv_freq_linear)])
         fig.colorbar(spec2, ax=ax2,label='dB')
         ax2.set_title('Interpolated Spectrum  (1/f)')
@@ -1052,13 +1050,13 @@ def select_quiet_period(num_stokes, data_HR,
 
     return x_min_slider, x_max_slider, y_min_slider, y_max_slider
 # --------------------------------------------------------------------------
-def process_background_subtraction(freq_prof, freq_HR, the_stokes, data_HR, num_stokes,
+def process_background_removal(freq_prof, freq_HR, the_stokes, data_HR, num_stokes,
                                   time_decimal, Fmin_profile, Fmax_profile, Tmin, Tmax):
     """
     Interactive function to:
     - Determine the background using the LULU method,
     - Smooth the background with a Savitzky-Golay filter, to remove outliers
-    - Subtract the background from the Stokes data.
+    - Divides the Stokes data by the background level. The data are thus normalized.
     
     Parameters:
     - freq_prof, freq_HR: frequency profiles
@@ -1124,8 +1122,10 @@ def process_background_subtraction(freq_prof, freq_HR, the_stokes, data_HR, num_
         for j in range(tmp.shape[0]):
             if num_stokes ==0:
                 the_stokes_withoutBG[j,:] = tmp[j,:] / 10**(BCG_final/10)  
+            #   the_stokes_withoutBG[j,:] = tmp[j,:] - 10**(BCG_final/10)  
             else:
                 the_stokes_withoutBG[j,:] = tmp[j,:] / BCG_final 
+            #   the_stokes_withoutBG[j,:] = tmp[j,:] - BCG_final 
 
         new_time_prof, new_freq_prof = time_freq_profile(time_decimal, freq_HR, abs(the_stokes_withoutBG),
                                                              Fmin_profile, Fmax_profile, Tmin, Tmax)
