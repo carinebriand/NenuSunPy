@@ -30,9 +30,9 @@ def Css_ButtonLayout():
     return widgets.Layout(width='150px', height='40px', margin='10px 20px 10px 0px')
 
 # ----------------------------------------------------------
-def on_lims_change(event_ax):
+def on_lims_change(event_ax,ax1,ax3):
     global updating
-    
+    print(event_ax)
     # To avoid infinite recusion
     if updating:
         return
@@ -46,14 +46,13 @@ def on_lims_change(event_ax):
     # Update the other axis
 
     if event_ax == ax1:
-        
         ax3.set_xlim(xlim)
         ax3.set_ylim(ylim)
     else:
         ax1.set_xlim(xlim)
         ax1.set_ylim(ylim)
     # Redraw the figure
-    fig.canvas.draw_idle()
+    #fig.canvas.draw_idle()
 
     # Deactivate flag
     updating = False
