@@ -24,10 +24,6 @@ R_S = 6.96e10         # the radius of the sun
 c   = 2.998e10        # speed of light
 c_r = c/R_S           # Light velocity expressed in Solar radius/second
 
-# ---------------------------------------------------------
-def omega_pe_r(ne_r,r):
-    # Plasma frequency density relationship - in rad/s for Ne in cm-3
-    return 8.93e3* (ne_r(r))**(0.5) * 2 * np.pi
 # ----------------------------------------------------------------------- 
 def alvarez(r):
     #in cm-3
@@ -52,6 +48,10 @@ def parkerfit(r):
 def saito77(r):
     #in cm-3
     return (1.36e6 * r**(-2.14) + 1.68e8 * r**(-6.13))
+# ---------------------------------------------------------
+def omega_pe_r(ne_r,r):
+    # Plasma frequency density relationship - in rad/s for Ne in cm-3
+    return 8.93e3* (ne_r(r))**(0.5) * 2 * np.pi
 
 # ----------------------------------------------------------------------- 
 def dndr_leblanc98(r):
@@ -59,7 +59,6 @@ def dndr_leblanc98(r):
 
 # ----------------------------------------------------------------------- 
 def newkirk(r):
-    print('Newkirk')
     return (4.2e4*10. **(4.32/r))
     
 # ----------------------------------------------------------------------- 
@@ -83,17 +82,6 @@ def freq_to_R(f_pe,ne_r = parkerfit):
     """
     func  = lambda R : f_pe - (omega_pe_r(ne_r,R)) /2/np.pi
     R_solution = fsolver(func, 1.05) # solve the R
-    return R_solution # [R_s]
-
-# ----------------------------------------------------------------------- 
-def freq_to_R(f_pe, ne_r = parkerfit):
-    """
-    Starting height for wave frequency f
-    CB - 10/12/2025 - Change 1.1 for 1.05
-    """
-    func  = lambda R : f_pe - (omega_pe_r(ne_r,R)) /2/np.pi
-    R_solution = fsolver(func, 1.05) # solve the R
-    
     return R_solution # [R_s]
 
 # ----------------------------------------------------------------------- 

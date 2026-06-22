@@ -16,6 +16,8 @@ Installation Requirements:
         %pip install pymupdf
         %pip install netCDF4
         %pip install scikit-image
+        %pip install scipy
+        %pip install dill
 
 Required Python Definition Packages:
 
