@@ -1,6 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+__all__ = [
+    "bigaussian_for_fit",
+    "bi_exponential_for_fit",
+    "Erlang_fit",
+    "GeneralizedGamma_fit",
+    "gamma_for_fit",
+    "datetime_to_decimal_hours",
+    "decimale_to_iso"
+]
+
 '''
 Author: Carine BRIAND
 Version: 1.0

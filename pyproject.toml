@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nenusunpy"
+description = "Blabla"
+dynamic = ["version"]
+authors = [
+    { name = "Carine Briand", email = "carine.briand@obspm.fr" }
+]
+requires-python = ">=3.8"
+classifiers=[
+    "Programming Language :: Python :: 3",
+    "Intended Audience :: Science/Research"
+]
+readme = "README.md"
+dependencies = [
+    "ipympl",
+    "plotly",
+    "nbformat",
+    "pymupdf",
+    "netCDF4",
+    "scikit-image",
+    "scipy",
+    "dill"
+]
+
+[project.urls]
+homepage = "https://gitlab.obspm.fr/soler/nenusunpy"
+repository = "https://gitlab.obspm.fr/soler/nenusunpy"
+
+[tool.setuptools.packages.find]
+include = ["nenusunpy", "nenusunpy.*"]
+exclude = []
+
+[tool.pytest.ini_options]
+pythonpath = "."
+addopts = [
+    "--import-mode=importlib",
+]
+
+[tool.setuptools.dynamic]
+version = {attr = "nenusunpy.__version__"}
