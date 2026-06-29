@@ -1,3 +1,11 @@
+
+__all__ = [
+    "read_mefisto",
+    "read_newroutine",
+    "read_junoN",
+    "read_orfees"
+]
+
 # Several routines to read data from MEFISTO (NDA)
 import numpy as np
 from astropy.io import fits
@@ -8,10 +16,8 @@ import struct
 import matplotlib.pyplot as plt
 import numpy.ma as ma
 import matplotlib.pyplot
-import sliders_def as sli
+import nenusunpy.sliders_def as sli
 
-import sys
-sys.path.append('/home/carine.briand/PYTHON/')
 '''
 Contains the routines to read some Nancay's data
 - read_mefisto

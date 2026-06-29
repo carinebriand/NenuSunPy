@@ -1,9 +1,16 @@
+
+__all__ = [
+    "calib_NDA_V1",
+    "calib_NDA_v2"
+]
+
+
 import numpy as np
 import matplotlib.pyplot as plt
 import ipywidgets as widgets
-from reading_nancay import read_newroutine
-from reading_nancay import read_mefisto
-import sliders_def as sli
+from nenusunpy.reading_nancay import read_newroutine
+from nenusunpy.reading_nancay import read_mefisto
+import nenusunpy.sliders_def as sli
 import glob
 
 def calib_NDA_V1(mode, year, month, day, thres_calib = 8E9, pplot=False, check=False):

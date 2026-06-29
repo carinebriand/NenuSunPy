@@ -1,0 +1,8 @@
+ipympl
+plotly
+nbformat
+pymupdf
+netCDF4
+scikit-image
+scipy
+dill
