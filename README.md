@@ -1,6 +1,6 @@
 # Solar Radio Processing
 
-
+[![DOI](https://zenodo.org/badge/github/1489752602.svg)](https://doi.org/10.5281/zenodo.25009828)
 
 ## I - NenuSunPy.ipynb
 
